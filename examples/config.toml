@@ -1,0 +1,66 @@
+# gdb-translation-verifier config.
+# All fields are optional; CLI flags may override scalars and append to vectors.
+
+# Paths to the two binaries (both built with debug info).
+c_bin = "/home/mahogny/github/claude/hmmer-pure-rs/hmmer/src/hmmsearch"
+rust_bin = "/home/mahogny/github/claude/hmmer-pure-rs/target/debug/hmmsearch"
+
+# Arguments for each binary (same args typical, but not required).
+c_args = [
+    "/home/mahogny/github/claude/hmmer-pure-rs/hmmer/testsuite/M1.hmm",
+    "/home/mahogny/github/claude/hmmer-pure-rs/hmmer/testsuite/ecori.fa",
+]
+rust_args = [
+    "/home/mahogny/github/claude/hmmer-pure-rs/hmmer/testsuite/M1.hmm",
+    "/home/mahogny/github/claude/hmmer-pure-rs/hmmer/testsuite/ecori.fa",
+]
+
+timeout = 30
+max_steps = 200
+trace = false
+reorder_window = 0
+
+# GDB skip rules — essential for tracing real-world Rust code.
+skip_rust_files = ["*rayon*", "*rustlib*", "*.cargo/registry/*"]
+skip_rust_funcs = ["core::ptr::drop_in_place*"]
+skip_c_files = ["*/sysdeps/*", "./nptl/*"]
+
+# Sync points: pairs of (C, Rust) breakpoints. Both sides run to theirs,
+# arguments are compared. With `return = true`, both sides also `finish`
+# and compare return values.
+[[sync]]
+c = "p7_Pipeline"
+rust = "hmmer::pipeline::pipeline_one_simd"
+# arg_map explicitly pairs up argument names across sides. Without it,
+# comparison is positional (and fails when arg counts differ).
+arg_map = [
+    ["dbsq", "seq"],
+    ["om", "om"],
+    ["bg", "bg"],
+]
+
+[[sync]]
+c = "p7_Viterbi"
+rust = "hmmer::core::generic::viterbi::g_viterbi"
+return = true
+
+# Trace-mode entry (used when `trace = true` or `--trace` is passed).
+[entry]
+c = "main"
+rust = "main"
+
+# Function-name equivalence rules. Regex pairs; C is matched against the
+# C-side function name, Rust against the Rust-side (already demangled).
+[[name_map]]
+c = '^p7_Pipeline$'
+rust = '^hmmer::pipeline::pipeline_one_simd$'
+
+[[name_map]]
+c = '^p7_Viterbi$'
+rust = '^hmmer::core::generic::viterbi::g_viterbi$'
+
+# Allow any C function to match its module-path-prefixed Rust counterpart
+# of the same leaf name (case-insensitive leaf match is your job via regex).
+[[name_map]]
+c = '^(\w+)$'
+rust = '^(?:.+::)?(\w+)$'
