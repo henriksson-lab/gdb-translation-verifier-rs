@@ -168,9 +168,11 @@ impl Driver {
         stdin.flush().ok();
 
         // Scan pending once for an already-arrived match.
-        if let Some(i) = self.pending.iter().position(|r| {
-            matches!(r, Record::Result { token: Some(t), .. } if *t == token)
-        }) {
+        if let Some(i) = self
+            .pending
+            .iter()
+            .position(|r| matches!(r, Record::Result { token: Some(t), .. } if *t == token))
+        {
             if let Some(Record::Result { class, payload, .. }) = self.pending.remove(i) {
                 return Ok(ResultRecord {
                     token,

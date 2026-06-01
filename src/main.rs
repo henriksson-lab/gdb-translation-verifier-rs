@@ -1,7 +1,7 @@
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Parser;
 use gdb_translation_verifier::compare::{
-    CompareOptions, Comparator, DoneStatus, Event, NameMap, SyncPoint, TraceEntry,
+    Comparator, CompareOptions, DoneStatus, Event, NameMap, SyncPoint, TraceEntry,
 };
 use gdb_translation_verifier::config::{Config, EntrySpec, NameMapSpec, SyncSpec};
 use gdb_translation_verifier::mi::driver::Driver;
@@ -208,8 +208,12 @@ fn merge_sync_points(cfg: Vec<SyncSpec>, cli: &[String]) -> Result<Vec<SyncPoint
         .map(|s| SyncPoint {
             c_loc: s.c,
             rust_loc: s.rust,
+            c_condition: s.when_c,
+            rust_condition: s.when_rust,
             compare_return: s.compare_return,
             arg_map: s.arg_map,
+            watch_map: s.watch_map,
+            watch_callbacks: Vec::new(),
         })
         .collect();
     for s in cli {
@@ -232,8 +236,12 @@ fn parse_sync_point(s: &str) -> Result<SyncPoint> {
     Ok(SyncPoint {
         c_loc: c.to_string(),
         rust_loc: r.to_string(),
+        c_condition: None,
+        rust_condition: None,
         compare_return: return_flag,
         arg_map: Vec::new(),
+        watch_map: Vec::new(),
+        watch_callbacks: Vec::new(),
     })
 }
 
@@ -257,7 +265,8 @@ fn entry_spec(e: EntrySpec) -> TraceEntry {
 fn merge_name_map(cfg: Vec<NameMapSpec>, cli: &[String]) -> Result<NameMap> {
     let mut pairs = Vec::new();
     for m in cfg {
-        let cr = Regex::new(&m.c).with_context(|| format!("bad C regex in [[name_map]]: {:?}", m.c))?;
+        let cr =
+            Regex::new(&m.c).with_context(|| format!("bad C regex in [[name_map]]: {:?}", m.c))?;
         let rr = Regex::new(&m.rust)
             .with_context(|| format!("bad Rust regex in [[name_map]]: {:?}", m.rust))?;
         pairs.push((cr, rr));

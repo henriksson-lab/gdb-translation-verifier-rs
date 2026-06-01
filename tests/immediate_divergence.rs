@@ -7,7 +7,7 @@
 //! successfully and does not emit spurious arg diffs.
 
 use gdb_translation_verifier::compare::{
-    CompareOptions, Comparator, DivergenceReason, DoneStatus, Event, NameMap, SyncPoint,
+    Comparator, CompareOptions, DivergenceReason, DoneStatus, Event, NameMap, SyncPoint,
 };
 use gdb_translation_verifier::mi::driver::Driver;
 use regex::Regex;
@@ -102,8 +102,12 @@ fn immediate_func_mismatch_at_first_sync() {
         sync_points: vec![SyncPoint {
             c_loc: "compute".into(),
             rust_loc: "helper".into(),
+            c_condition: None,
+            rust_condition: None,
             compare_return: false,
             arg_map: vec![],
+            watch_map: vec![],
+            watch_callbacks: vec![],
         }],
         name_map: strict_name_map(),
         timeout: Duration::from_secs(10),
@@ -171,8 +175,12 @@ fn positional_arg_compare_succeeds_on_matched_pair() {
         sync_points: vec![SyncPoint {
             c_loc: "compute".into(),
             rust_loc: "compute".into(),
+            c_condition: None,
+            rust_condition: None,
             compare_return: false,
             arg_map: vec![],
+            watch_map: vec![],
+            watch_callbacks: vec![],
         }],
         name_map: strict_name_map(),
         timeout: Duration::from_secs(10),

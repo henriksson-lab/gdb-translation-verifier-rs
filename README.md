@@ -50,7 +50,7 @@ Event shapes (field names stable, consume by `event` discriminator):
 
 ```
 {"event":"started", "c_label":"c", "rust_label":"rust"}
-{"event":"sync_ok", "kind":"entry", "c_func":..., "rust_func":..., "args_matched":bool, "arg_diffs":[...]}
+{"event":"sync_ok", "kind":"entry", "c_func":..., "rust_func":..., "args_matched":bool, "arg_diffs":[...], "watch_matched":bool, "watch_diffs":[...]}
 {"event":"step_ok", "c_func":..., "rust_func":...}
 {"event":"finish_ok", "c_func":..., "rust_func":..., "return_value":"..."}
 {"event":"divergence", "reason":{...}, "c_frame":{...}, "rust_frame":{...}, "c_backtrace":[...], "rust_backtrace":[...], "last_matched":[[c,rust], ...]}
@@ -61,6 +61,7 @@ Event shapes (field names stable, consume by `event` discriminator):
 
 - `{"func_mismatch":{"c":..., "rust":...}}` — different function names at a sync/step
 - `{"arg_mismatch":{"func":..., "diffs":[{"name_c":..., "name_rust":..., "value_c":..., "value_rust":...}, ...]}}`
+- `{"watch_mismatch":{"func":..., "diffs":[{"expr_c":..., "expr_rust":..., "value_c":..., "value_rust":...}, ...]}}`
 - `{"return_value_mismatch":{"func":..., "c":"...", "rust":"..."}}`
 - `{"one_exited_early":{"which":"c|rust", "reason":"..."}}`
 
@@ -125,8 +126,11 @@ skip_c_files = ["*/sysdeps/*"]
 [[sync]]
 c = "process_chunk"
 rust = "mycrate::process_chunk"
+when_c = "len > 1000"
+when_rust = "len > 1000"
 return = true
 arg_map = [["buf", "buffer"], ["len", "len"]]
+watch_map = [["state->count", "state.count"], ["cursor", "cursor"]]
 
 [[name_map]]
 c = '^process_chunk$'
@@ -198,6 +202,42 @@ is **positional** and fails when arg counts differ.
 Values are compared as strings. For pointers you get `0xDEADBEEF`; for
 primitives you get `"42"`, `"true"`, etc. For structs you may get
 `"{ field = value, ... }"` — brittle; avoid comparing struct args.
+
+## Conditional syncs and watched expressions
+
+For hot functions, put sync points in TOML and add conditions so GDB only stops
+on the relevant family:
+
+```toml
+[[sync]]
+c = "BLAST_GreedyGappedAlignment"
+rust = "newblast::greedy_align_with_seed"
+when_c = "q_off == 994 && s_off == 3897720"
+when_rust = "q_seed == 994 && s_seed == 3897720"
+watch_map = [
+  ["rev_start_point.start_q", "left.seed.start_q"],
+  ["rev_start_point.start_s", "left.seed.start_s"],
+]
+```
+
+`when_c` and `when_rust` are passed directly to GDB `condition`, so keep them
+valid for the respective language/debug info. `watch_map` expressions are
+evaluated with `-data-evaluate-expression` at each matched sync point.
+
+## Library use for complicated watches
+
+When GDB expression syntax is not enough, use the crate as a library and attach
+callback watches directly to `SyncPoint.watch_callbacks`. Each callback receives
+the active `Driver` and `StopEvent` and returns the normalized value to compare.
+
+This is the intended path for:
+- chunk-local vs absolute coordinate normalization
+- extracting nested fields that GDB prints awkwardly
+- comparing derived values rather than raw debugger strings
+
+See [examples/watch_callbacks.rs](examples/watch_callbacks.rs) for a complete
+library-mode setup that uses callback watches to normalize values before
+comparison.
 
 ## Interpreting results
 

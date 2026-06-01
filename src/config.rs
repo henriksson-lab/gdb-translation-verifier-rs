@@ -48,11 +48,16 @@ pub struct Config {
 pub struct SyncSpec {
     pub c: String,
     pub rust: String,
+    pub when_c: Option<String>,
+    pub when_rust: Option<String>,
     #[serde(default, rename = "return")]
     pub compare_return: bool,
     /// `[["c_name", "rust_name"], ...]`.
     #[serde(default)]
     pub arg_map: Vec<(String, String)>,
+    /// `[["c_expr", "rust_expr"], ...]`.
+    #[serde(default)]
+    pub watch_map: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

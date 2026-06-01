@@ -2,7 +2,7 @@
 //! the call graphs diverge (C calls branch_a; Rust calls branch_b).
 
 use gdb_translation_verifier::compare::{
-    CompareOptions, Comparator, DivergenceReason, DoneStatus, Event, NameMap, TraceEntry,
+    Comparator, CompareOptions, DivergenceReason, DoneStatus, Event, NameMap, TraceEntry,
 };
 use gdb_translation_verifier::mi::driver::Driver;
 use regex::Regex;

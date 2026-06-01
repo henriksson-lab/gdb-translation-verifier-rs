@@ -31,6 +31,7 @@ pub struct Arg {
 pub struct StopEvent {
     pub reason: String,
     pub frame: Option<Frame>,
+    pub bkptno: Option<String>,
     /// Populated by `-exec-finish`: `gdb-result-var` (e.g. "$1") and
     /// `return-value` (e.g. "10").
     pub return_value: Option<String>,
@@ -98,6 +99,14 @@ impl Driver {
     }
 
     pub fn set_breakpoint(&mut self, location: &str) -> Result<BreakpointId> {
+        self.set_breakpoint_with_condition(location, None)
+    }
+
+    pub fn set_breakpoint_with_condition(
+        &mut self,
+        location: &str,
+        condition: Option<&str>,
+    ) -> Result<BreakpointId> {
         let cmd = format!("-break-insert {location}");
         let r = self.send(&cmd)?;
         require_done(&r, "break-insert")?;
@@ -111,10 +120,25 @@ impl Driver {
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| anyhow!("breakpoint has no number"))?
                 .to_string();
+            if let Some(cond) = condition {
+                let cmd = format!("-break-condition {n} {}", mi_quote(cond));
+                let r = self.send(&cmd)?;
+                require_done(&r, "break-condition")?;
+            }
             Ok(BreakpointId(n))
         } else {
             bail!("bkpt was not a tuple");
         }
+    }
+
+    pub fn evaluate_expression(&mut self, expr: &str) -> Result<Option<String>> {
+        let cmd = format!("-data-evaluate-expression {}", mi_quote(expr));
+        let r = self.send(&cmd)?;
+        require_done(&r, "data-evaluate-expression")?;
+        Ok(r.payload
+            .get("value")
+            .and_then(|v| v.as_str())
+            .map(String::from))
     }
 
     /// Run to the first stop.
@@ -204,9 +228,11 @@ impl Driver {
             .ok_or_else(|| anyhow!("no stack-args in result"))?;
         let mut out = Vec::new();
         let frame_iter: Box<dyn Iterator<Item = &Value>> = match sa {
-            Value::ResultList(items) => {
-                Box::new(items.iter().filter_map(|(k, v)| (k == "frame").then_some(v)))
-            }
+            Value::ResultList(items) => Box::new(
+                items
+                    .iter()
+                    .filter_map(|(k, v)| (k == "frame").then_some(v)),
+            ),
             Value::ValueList(items) => Box::new(items.iter()),
             _ => bail!("stack-args shape unexpected"),
         };
@@ -295,6 +321,11 @@ fn parse_stop(a: AsyncRecord) -> StopEvent {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
+    let bkptno = a
+        .payload
+        .get("bkptno")
+        .and_then(|v| v.as_str())
+        .map(String::from);
     let frame = if let Some(Value::Tuple(t)) = a.payload.get("frame") {
         Frame::from_tuple(t).ok()
     } else {
@@ -308,19 +339,33 @@ fn parse_stop(a: AsyncRecord) -> StopEvent {
     StopEvent {
         reason,
         frame,
+        bkptno,
         return_value,
     }
+}
+
+fn mi_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn require_done(r: &ResultRecord, what: &str) -> Result<()> {
     if r.class == ResultClass::Done {
         Ok(())
     } else {
-        let msg = r
-            .payload
-            .get("msg")
-            .and_then(|v| v.as_str())
-            .unwrap_or("?");
+        let msg = r.payload.get("msg").and_then(|v| v.as_str()).unwrap_or("?");
         Err(anyhow!("{what} failed ({:?}): {msg}", r.class))
     }
     .with_context(|| format!("expected ^done for {what}"))
@@ -330,11 +375,7 @@ fn require_running(r: &ResultRecord, what: &str) -> Result<()> {
     if matches!(r.class, ResultClass::Running | ResultClass::Done) {
         Ok(())
     } else {
-        let msg = r
-            .payload
-            .get("msg")
-            .and_then(|v| v.as_str())
-            .unwrap_or("?");
+        let msg = r.payload.get("msg").and_then(|v| v.as_str()).unwrap_or("?");
         Err(anyhow!("{what} failed ({:?}): {msg}", r.class))
     }
 }

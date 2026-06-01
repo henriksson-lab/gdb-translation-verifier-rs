@@ -3,7 +3,7 @@
 //! localizes it via return-value comparison.
 
 use gdb_translation_verifier::compare::{
-    CompareOptions, Comparator, DivergenceReason, DoneStatus, Event, NameMap, SyncPoint,
+    Comparator, CompareOptions, DivergenceReason, DoneStatus, Event, NameMap, SyncPoint,
 };
 use gdb_translation_verifier::mi::driver::Driver;
 use regex::Regex;
@@ -79,14 +79,22 @@ fn detects_return_value_divergence() {
             SyncPoint {
                 c_loc: "compute".into(),
                 rust_loc: "compute".into(),
+                c_condition: None,
+                rust_condition: None,
                 compare_return: false,
                 arg_map: vec![("n".into(), "n".into())],
+                watch_map: vec![],
+                watch_callbacks: vec![],
             },
             SyncPoint {
                 c_loc: "helper".into(),
                 rust_loc: "helper".into(),
+                c_condition: None,
+                rust_condition: None,
                 compare_return: true,
                 arg_map: vec![("n".into(), "n".into())],
+                watch_map: vec![],
+                watch_callbacks: vec![],
             },
         ],
         name_map: NameMap {
